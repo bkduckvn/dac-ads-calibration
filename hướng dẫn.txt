@@ -1,0 +1,79 @@
+HƯỚNG DẪN HIỆU CHUẨN LẠI THIẾT BỊ (DAC1220E + ADS1262)
+========================================================
+Dùng firmware: firmware/calib_measure.ino
+Dụng cụ cần có: multimeter đo điện áp DC độ chính xác cao, cáp Serial (USB-UART), bảng tính (Excel/Google Sheets).
+
+
+BƯỚC 1 — CHUẨN BỊ
+------------------
+1. Mở firmware/calib_measure.ino bằng Arduino IDE.
+2. (Tuỳ chọn) Sửa mảng AUTO_POINTS_UV[] ở đầu file nếu muốn đo dải điểm
+   khác với mặc định (mặc định 23 điểm, phủ 0 -> 1.5V, dày ở vùng thấp
+   0-100mV vì đây là vùng dễ phi tuyến nhất).
+3. (Tuỳ chọn) Sửa DWELL_MS (mặc định 5000 = 5 giây) nếu multimeter của
+   bạn cần nhiều/ít thời gian hơn để ổn định số đo mỗi điểm.
+4. Nạp firmware vào board STM32F030C8T6 (board STM32F0 series trong
+   Arduino IDE).
+5. Mở Serial Monitor, tốc độ 115200 baud, để xem log song song với OLED.
+6. Nối multimeter vào ngõ ra điện áp DAC1220 của thiết bị.
+
+
+BƯỚC 2 — BẬT CHẾ ĐỘ AUTO
+-------------------------
+1. Sau khi khởi động xong (OLED hiện "MANUAL (giu RST 2s)"), giữ nút
+   RST trong hơn 2 giây để bật AUTO mode.
+2. Máy tự nhảy tới điểm đo đầu tiên (0V) và bắt đầu đếm ngược DWELL_MS
+   trên OLED (dòng "next: Ns").
+
+
+BƯỚC 3 — ĐO TỪNG ĐIỂM
+----------------------
+Tại mỗi điểm, máy giữ nguyên điện áp trong DWELL_MS (mặc định 5s):
+1. Đọc giá trị hiển thị trên multimeter.
+2. Ghi lại vào bảng tính, kèm theo dòng CSV mà Serial Monitor in ra:
+     AUTO_IDX, DAC_SET(uV), DAC_CODE, ADS_RAW, ADS_RAW_uV
+   -> copy thẳng các cột này vào bảng tính, thêm 1 cột riêng ghi số đo
+   thực tế từ multimeter để đối chiếu.
+3. Hết DWELL_MS, máy tự động chuyển sang điểm tiếp theo — không cần
+   thao tác gì nếu đã đo kịp.
+
+Điều khiển thủ công trong AUTO mode (nếu cần):
+  - Nhấn UP  : nhảy ngay sang điểm TIẾP THEO (không cần chờ hết DWELL_MS)
+  - Nhấn DN  : quay lại điểm TRƯỚC ĐÓ (đo lại nếu lỡ tay)
+  - RST nhấn rời (<2s): KHÔNG có tác dụng trong AUTO (tránh nhầm với giữ)
+  - Giữ RST >2s lần nữa: thoát AUTO, về MANUAL tại điểm hiện tại
+
+
+BƯỚC 4 — KẾT THÚC
+-------------------
+1. Khi đi hết danh sách điểm đo, OLED hiện "DONE" và Serial in
+   ">> AUTO DONE - da het danh sach diem do." — máy giữ nguyên điện áp
+   ở điểm cuối cho tới khi bạn thoát AUTO hoặc bấm UP/DN.
+2. Giữ RST >2 giây để thoát AUTO, quay về MANUAL.
+
+
+BƯỚC 5 — XỬ LÝ SỐ LIỆU
+------------------------
+1. Trong bảng tính, đối chiếu cột "ADS_RAW_uV" (đo được từ ADS1262,
+   CHƯA hiệu chuẩn) hoặc "DAC_SET(uV)" (giá trị đặt) với cột số đo
+   thực tế từ multimeter.
+2. Fit tuyến tính (hoặc phi tuyến nếu cần) giữa giá trị đặt/đo thô và
+   giá trị thực tế multimeter để tính lại hệ số gain + offset mới cho
+   DAC1220 và ADS1262.
+3. Cập nhật các hằng số hiệu chuẩn (gain/offset) trong
+   firmware/main_production.ino theo số liệu fit mới.
+4. Nạp lại main_production.ino vào thiết bị và kiểm tra lại vài điểm
+   để xác nhận độ chính xác sau hiệu chuẩn.
+
+
+LƯU Ý
+------
+- Firmware calib_measure.ino KHÔNG áp dụng hiệu chuẩn — số liệu ra là
+  THÔ, đúng mục đích để tự dựng bảng hiệu chuẩn mới. Không dùng firmware
+  này cho vận hành hàng ngày (dùng main_production.ino).
+- DWELL_MS càng lớn thì có nhiều thời gian đọc multimeter hơn nhưng đo
+  cả bảng sẽ lâu hơn. 5s thường đủ với multimeter tay; tăng lên 8-10s
+  nếu multimeter chậm ổn định (auto-range).
+- Nếu cần đo lại 1 điểm bất kỳ, dùng UP/DN trong AUTO mode để quay lại
+  đúng điểm đó, không cần thoát AUTO rồi vào lại từ đầu.
+</content>
